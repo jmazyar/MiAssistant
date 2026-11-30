@@ -1,0 +1,39 @@
+name: local-coding-ai
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_CONTEXT_LENGTH: "${OLLAMA_CONTEXT_LENGTH:-8192}"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  models:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      CHAT_MODEL: "${CHAT_MODEL:-qwen3:8b}"
+      AUTOCOMPLETE_MODEL: "${AUTOCOMPLETE_MODEL:-qwen2.5-coder:1.5b}"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for model in "$$CHAT_MODEL" "$$AUTOCOMPLETE_MODEL"; do
+          if ! ollama show "$$model" >/dev/null 2>&1; then
+            ollama pull "$$model"
+          fi
+        done
+
+volumes:
+  ollama-data:
