@@ -10,6 +10,14 @@ models:
     capabilities: [tool_use]
     defaultCompletionOptions:
       contextLength: 8192
+  - name: Qwen3 4B
+    provider: ollama
+    model: qwen3:4b
+    apiBase: http://127.0.0.1:11434
+    roles: [chat, edit, apply]
+    capabilities: [tool_use]
+    defaultCompletionOptions:
+      contextLength: 8192
   - name: Qwen2.5-Coder 1.5B
     provider: ollama
     model: qwen2.5-coder:1.5b

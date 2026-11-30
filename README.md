@@ -50,16 +50,18 @@ docker compose exec ollama ollama list
 
 The `models` service downloads Qwen3 8B (5.2 GB) for Agent and Chat and Qwen2.5-Coder 1.5B (about 1 GB) for autocomplete. The download service exits when both models are ready. The named volume keeps the models when you stop the stack with `docker compose down`.
 
-## Use it as a coding chat in VS Code
+## Use it for coding in VS Code
 
 1. Open the repository you want to work on in VS Code and install the **Continue** extension.
 2. Open the Continue sidebar, open the configuration selector above the chat input, and click the gear next to **Local Config**.
 3. Copy [continue.example.yaml](continue.example.yaml) into the local config. If you already use Continue, merge its model entries into your existing `models` list.
 4. Save the config, select **Local Config**, then select **Qwen3 8B** as the model.
-5. Use the chat input to ask questions about your code, discuss an approach, or request an explanation. To give it project context, select relevant code or add files to the chat.
-6. To have it carry out a task, switch the mode menu below the chat input to **Agent**. For example: “Find where login is handled, add a test for invalid passwords, make the smallest change needed, and run the relevant tests.” Review its proposed tool calls and resulting changes. [Continue Agent mode](https://docs.continue.dev/ide-extensions/agent/quick-start)
+5. **For coding tasks, switch the mode menu below the chat input to Agent.** For example: “Find where login is handled, add a test for invalid passwords, make the smallest change needed, and run the relevant tests.” Approve Continue's tool requests to let it inspect or edit files and run commands.
+6. Use **Chat** for discussion. Chat mode does not automatically inspect or change project files; select code or add files to provide context manually.
 
-Use **Chat** to discuss code and plan changes; use **Agent** when you want the model to inspect files, make edits, or use tools. Continue's tools may run commands in your workspace, so review the proposed actions and resulting changes.
+Ollama runs the model in Docker; it does not need a mount of your project files. Continue runs in VS Code and provides workspace access through Agent tools. If Agent mode is unavailable or shows **Not Supported**, check that the selected model has `capabilities: [tool_use]` in the active Continue config. [Continue Agent mode](https://docs.continue.dev/ide-extensions/agent/quick-start)
+
+Continue's tools may run commands in your workspace, so review the proposed actions and resulting changes.
 
 While a request is running, check the `PROCESSOR` column of `docker compose exec ollama ollama ps` to see whether Ollama is using the GPU, CPU, or both.
 
@@ -76,3 +78,22 @@ The default endpoint is `http://127.0.0.1:11434`. For remote VS Code workspaces,
 Model weights need RAM or VRAM, and longer context needs additional memory. Start with the included 8,192-token context and check memory use during a task. To raise or lower the context, set `OLLAMA_CONTEXT_LENGTH` in the project `.env` and update `defaultCompletionOptions.contextLength` for the agent model in Continue. [Ollama context length](https://docs.ollama.com/context-length)
 
 To switch models, set `CHAT_MODEL=qwen3:4b` or `CHAT_MODEL=qwen3-coder:30b` in the project `.env`, rerun the same Compose startup command, and update the first model's tag and display name in Continue. [Qwen3](https://ollama.com/library/qwen3) · [Qwen3-Coder](https://ollama.com/library/qwen3-coder)
+
+The Continue example config lists Qwen3 8B as the default for chat and Agent mode, and Qwen3 4B as an optional smaller model. The Compose `models` service automatically pulls `qwen3:8b` and `qwen2.5-coder:1.5b` for autocomplete when the stack starts. If Qwen3 8B is missing, pull it manually (Intel setup):
+
+```sh
+docker compose -f compose.yaml -f compose.intel.yaml exec ollama ollama pull qwen3:8b
+docker compose -f compose.yaml -f compose.intel.yaml exec ollama ollama list
+```
+
+To use the optional Qwen3 4B model, pull it separately:
+
+```sh
+docker compose -f compose.yaml -f compose.intel.yaml exec ollama ollama pull qwen3:4b
+```
+
+Then select **Qwen3 4B** in Continue. It is included in [continue.example.yaml](./continue.example.yaml); if you already have a local config, copy that model entry into its `models` list. Models are stored in the `ollama-data` volume and remain available after restarting the stack. If the default models did not download during startup, check `docker compose -f compose.yaml -f compose.intel.yaml logs models`.
+
+To add another model, pull its tag from the [Ollama library](https://ollama.com/library) with `ollama pull <model-tag>` inside the Ollama container, then add a matching entry to your local Continue config.
+
+For models that do not support tool calling, omit `capabilities: [tool_use]` and use them for chat rather than Agent mode.
