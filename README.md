@@ -7,6 +7,19 @@ runs in Docker: nothing is installed on your computer.
 
 Works on Windows (WSL2) and Linux.
 
+## Contents
+
+- [Get started](#get-started)
+- [Working in the browser IDE](#working-in-the-browser-ide)
+- [Using your own VS Code](#using-your-own-vs-code)
+- [Models on this PC (optional)](#models-on-this-pc-optional)
+- [Commands](#commands)
+- [Settings](#settings)
+- [What is kept](#what-is-kept)
+- [Memory use](#memory-use)
+- [How it works](#how-it-works)
+- [Troubleshooting](#troubleshooting)
+
 ---
 
 ## Get started
