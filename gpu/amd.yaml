@@ -1,6 +1,7 @@
+# Added by ./mia when MIA_GPU=amd: ROCm build of Ollama with the AMD GPU devices.
 services:
   ollama:
-    image: ollama/ollama:rocm
+    image: ollama/ollama:0.40.22-rocm
     devices:
       - /dev/kfd
       - /dev/dri

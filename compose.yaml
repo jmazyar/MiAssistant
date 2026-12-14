@@ -1,37 +1,79 @@
-name: local-coding-ai
+name: miassistant
+
+# hub     http://localhost:8440  manager page + model gateway
+# ide     http://localhost:8443  VS Code in the browser with Cline and Continue set up
+# ollama  models on this PC; idle until they are turned on in the manager
+#
+# Everything MiA keeps is in ./data in this folder (not in git), owned by you:
+#   data/hub       API keys, model choice, local-model settings
+#   data/ide-home  browser IDE settings, Cline and Continue history, SSH keys
+#   data/ollama    downloaded local models
+# ./mia creates these folders; MIA_UID and MIA_GID are your user and group.
+
+x-settings: &settings
+  MIA_GATEWAY_KEY: ${MIA_GATEWAY_KEY:-sk-miassistant}
+  MIA_HUB_PORT: ${MIA_HUB_PORT:-8440}
+  MIA_PORT: ${MIA_PORT:-8443}
+  MIA_CLOUD_OLLAMA: ${MIA_CLOUD_OLLAMA:-kimi-k2.7-code}
+  MIA_CLOUD_GEMINI: ${MIA_CLOUD_GEMINI:-gemini-flash-latest}
+  MIA_LOCAL_MEMORY: ${MIA_LOCAL_MEMORY:-8g}
+  MIA_LOCAL_CORES: ${MIA_LOCAL_CORES:-0-3}
+  OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}
 
 services:
-  ollama:
-    image: ollama/ollama:latest
+  hub:
+    build: ./hub
+    image: miassistant-hub
     restart: unless-stopped
+    user: ${MIA_UID:-1000}:${MIA_GID:-1000}
     ports:
-      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
-    environment:
-      OLLAMA_NO_CLOUD: "1"
-      OLLAMA_CONTEXT_LENGTH: "${OLLAMA_CONTEXT_LENGTH:-16384}"
+      - 127.0.0.1:${MIA_HUB_PORT:-8440}:8080
+    environment: *settings
     volumes:
-      - ./workspace/ollama:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
+      - ./data/hub:/data
 
-  models:
-    image: ollama/ollama:latest
-    depends_on:
-      ollama:
-        condition: service_healthy
+  ide:
+    build: ./ide
+    image: miassistant-ide
+    restart: unless-stopped
+    user: ${MIA_UID:-1000}:${MIA_GID:-1000}
+    ports:
+      - 127.0.0.1:${MIA_PORT:-8443}:8080
     environment:
-      OLLAMA_HOST: http://ollama:11434
-      CHAT_MODEL: "${CHAT_MODEL:-gemma4:12b}"
-      AUTOCOMPLETE_MODEL: "${AUTOCOMPLETE_MODEL:-}"
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - |
-        for model in "$$CHAT_MODEL" "$$AUTOCOMPLETE_MODEL"; do
-          [ -n "$$model" ] || continue
-          if ! ollama show "$$model" >/dev/null 2>&1; then
-            ollama pull "$$model"
-          fi
-        done
+      <<: *settings
+      DOCKER_USER: coder
+      MIA_IDE_AUTH: ${MIA_IDE_AUTH:-none}
+      PASSWORD: ${MIA_IDE_PASSWORD:-}
+      GIT_USER_NAME: ${GIT_USER_NAME:-}
+      GIT_USER_EMAIL: ${GIT_USER_EMAIL:-}
+    volumes:
+      - ${MIA_PROJECTS_DIR:-./projects}:/home/coder/projects
+      - ./data/ide-home:/home/coder
+    depends_on:
+      hub:
+        condition: service_healthy
+
+  ollama:
+    image: ollama/ollama:0.40.22
+    restart: unless-stopped
+    user: ${MIA_UID:-1000}:${MIA_GID:-1000}
+    # Hard limits so local models cannot freeze the PC or crash WSL: past the
+    # memory limit only Ollama is stopped, and it may only use the listed cores,
+    # so the others always stay free. (Fixed cores, not a CPU share: with a share,
+    # Ollama starts a thread per core and keeps getting paused.)
+    cpuset: ${MIA_LOCAL_CORES:-0-3}
+    mem_limit: ${MIA_LOCAL_MEMORY:-8g}
+    memswap_limit: ${MIA_LOCAL_MEMORY:-8g}
+    environment:
+      HOME: /ollama
+      OLLAMA_MODELS: /ollama/models
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: 5m
+      # One worker thread per allowed core (Ollama would start one per CPU core)
+      LLAMA_ARG_THREADS: ${MIA_LOCAL_THREADS:-4}
+      LLAMA_ARG_THREADS_BATCH: ${MIA_LOCAL_THREADS:-4}
+    volumes:
+      - ./data/ollama:/ollama

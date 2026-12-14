@@ -1,84 +1,193 @@
-# Local coding agent for VS Code
+# MiA
 
-Run Ollama in Docker and use its models in the VS Code Chat agent. The model runs locally through Ollama while VS Code provides workspace tools for reading files, editing code, and running tests.
+**An AI coding workspace.** VS Code in your browser with an AI agent that writes code, runs
+commands and commits to git, plus a chat about your code. You can also use it from your own
+VS Code. It works with free online AI models, so it needs no powerful hardware. Everything
+runs in Docker: nothing is installed on your computer.
 
-## Contents
+Works on Windows (WSL2) and Linux.
 
-- [Start Ollama](#start-ollama)
-- [Use it for coding in VS Code](#use-it-for-coding-in-vs-code)
-- [Choose a model](#choose-a-model)
+---
 
-## Start Ollama
+## Get started
 
-Run the command for your Docker host from this directory.
+**You need:** Docker with Docker Compose, and a browser.
 
-**Intel Arc** on a Linux Docker host with a working Intel graphics driver and a render node under `/dev/dri`:
-
-```sh
-ls /dev/dri/renderD*
-docker compose -f compose.yaml -f compose.intel.yaml up -d
-```
-
-The Intel override enables Ollama's Vulkan backend. If the machine has multiple GPUs, check `docker compose logs ollama` for the Vulkan device IDs. Set `GGML_VK_VISIBLE_DEVICES` in the project `.env` to the Arc's index and rerun the Intel startup command. For an Intel Arc on Windows, use native Ollama with Vulkan and the same VS Code provider URL. [Ollama Vulkan support](https://docs.ollama.com/gpu#vulkan-gpu-support)
-
-**NVIDIA** with Docker Compose 2.30 or later and GPU access configured in Docker:
+**1. Start MiA** from this folder, in a WSL or Linux terminal:
 
 ```sh
-docker compose -f compose.yaml -f compose.nvidia.yaml up -d
+./mia up
 ```
 
-**AMD** on Linux with a supported ROCm GPU and working `/dev/kfd` and `/dev/dri` devices:
+The first start takes a few minutes to download and build. When it is done, the
+**manager** opens in your browser at http://localhost:8440.
 
-```sh
-docker compose -f compose.yaml -f compose.amd.yaml up -d
-```
+**2. Connect a free AI model.** Open one provider's website, create a free key, paste it
+into the manager and click **Connect**. The manager checks the key with the provider. One
+provider is enough.
 
-**CPU** with Docker, including Docker Desktop on macOS:
+| Provider | Free? | Good to know | Get a key |
+| --- | --- | --- | --- |
+| **Ollama Cloud** (recommended) | Free account | Large coding models. Usage limits reset every few hours. | https://ollama.com/settings/keys |
+| **Google Gemini** | Free tier | Google may use your prompts to improve its products. | https://aistudio.google.com/apikey |
+| **OpenRouter** | 50 free requests a day | Also sells Qwen3-Coder 30B, about $0.15 / $0.60 per million tokens in / out. | https://openrouter.ai/keys |
 
-```sh
-docker compose up -d
-```
+**3. Choose the model.** Leave it on **Automatic** (the first connected model) or pick one
+and click **Test**. The choice applies immediately, also in open chats, in both the browser
+IDE and your own VS Code.
 
-On Apple Silicon, native Ollama can use the GPU with the same VS Code provider URL and model tags. [Ollama Docker GPU instructions](https://docs.ollama.com/docker) · [Ollama GPU support](https://docs.ollama.com/gpu)
+**4. Start coding.** Click **Open the IDE** (http://localhost:8443), or follow the tab
+**In your own VS Code** in the manager (see below).
 
-Check the first download and list the installed models:
+The manager has a light and a dark theme: use **Auto / Light / Dark** at the top. The browser
+IDE follows your Windows light or dark setting.
 
-```sh
-docker compose logs --tail 20 models
-docker compose exec ollama ollama list
-```
+## Working in the browser IDE
 
-The `models` service downloads Gemma 4 12B (about 8 GB) for Agent and Chat. It skips models already installed and exits when the download is ready. If a download is interrupted, rerun the same startup command. Clients that support local inline completion can opt into a separate download with `AUTOCOMPLETE_MODEL=qwen2.5-coder:1.5b` in `.env`. [Gemma 4 on Ollama](https://ollama.com/library/gemma4:12b)
-
-The bind mount at `./workspace/ollama` holds the models on disk across container restarts, recreation, and `docker compose down -v`. Keep that directory when moving or backing up the stack. If you have an older `local-coding-ai_ollama-data` Docker volume, it may contain models from before the switch to the bind mount.
-
-## Use it for coding in VS Code
-
-1. Open the repository you want to work on in VS Code. Use the official **Ollama** extension in the same environment as Ollama. For this setup, open the repository in a WSL window.
-2. Run **Chat: Manage Language Models** from the Command Palette and add the **Ollama** provider with the URL `http://127.0.0.1:11434`.
-3. Open VS Code Chat, start a local agent session, and select **gemma4:12b** in the model picker. If the download is still running, select an installed model such as **qwen3:4b**. Run **Ollama: Refresh Models** after a new model finishes downloading.
-4. Give the agent a coding task and review its proposed file changes and terminal commands.
-
-If the model is missing from the picker, run **Ollama: Diagnose Models** and confirm the model is listed by `docker compose exec ollama ollama list`. Agent mode requires a model that supports tool calling. [VS Code model providers](https://code.visualstudio.com/docs/agent-customization/model-providers)
-
-The Ollama endpoint is bound to the Docker host's loopback interface. For a remote VS Code workspace, the extension host needs access to that endpoint. If port 11434 is occupied, set `OLLAMA_PORT=11435` in the project `.env`, rerun the same Compose command, and change the provider URL to `http://127.0.0.1:11435`.
-
-While a request is running, check the `PROCESSOR` column of `docker compose exec ollama ollama ps` to see whether it is running on the GPU, CPU, or both.
-
-## Choose a model
-
-| Model tag | Use |
+| To… | Use |
 | --- | --- |
-| `gemma4:12b` | Default coding agent with tool calling, about 8 GB on disk |
-| `qwen3:4b` | Smaller agent model for limited RAM or VRAM |
-| `qwen3-coder:30b` | Coding-specialized option for a machine with more memory, about 19 GB on disk |
+| Have a task done for you | **Cline** (robot icon on the left). Describe the task, for example *"add input validation to the signup form and a test"*. It shows each change and asks before running commands. |
+| Ask about your code | **Continue** (Continue icon on the left). Select code and press **Ctrl+I** to have it changed. |
+| Commit | **Source Control** on the left, or ask Cline to *"commit the changes"*. **Git Graph** shows the history. |
 
-Gemma starts with a 16,384-token context. The VS Code Ollama extension recommends 64K for longer sessions, which uses more RAM or VRAM. To adjust the context, set `OLLAMA_CONTEXT_LENGTH` in the project `.env` and rerun the same Compose startup command. [Ollama context length](https://docs.ollama.com/context-length)
+Your code stays in your own folder, shown in the IDE as **projects**. By default this is
+`./projects`. To work on existing repositories, set `MIA_PROJECTS_DIR` in `.env` (for
+example `/home/you/Projects`) and run `./mia up`.
 
-To switch the default download, change `CHAT_MODEL` in `.env` and rerun your Compose startup command. To add a model alongside Gemma, pull it directly into the running server:
+**Tips**
+- In Edge or Chrome, **⋯ › Apps › Install this site as an app** on the IDE tab gives it its own window.
+- To push over SSH, run `ssh-keygen` in the IDE terminal and add the public key to GitHub or GitLab.
 
-```sh
-docker compose exec ollama ollama pull qwen3:4b
+## Using your own VS Code
+
+MiA must be running (`./mia up`). Your VS Code then uses the model chosen in the
+manager, just like the browser IDE.
+
+**Cline:** install the **Cline** extension and open its settings (gear icon). Set:
+
+| Setting | Value |
+| --- | --- |
+| API Provider | `LiteLLM` |
+| Base URL | `http://localhost:8440` |
+| API Key | `sk-miassistant` |
+| Model | `mia` |
+
+**Continue:** install the **Continue** extension. Download `config.yaml` from the manager
+(link in section 3, or http://localhost:8440/setup/continue.yaml) and save it as:
+
+- Windows: `%USERPROFILE%\.continue\config.yaml`
+- Linux, or VS Code connected to WSL (Remote - WSL, extensions run inside WSL): `~/.continue/config.yaml`
+
+Then reload VS Code. Chat uses the model `mia`. Tab autocomplete uses `mia-autocomplete`
+through `http://localhost:8440/ollama/` and only works when models on this PC are on.
+
+**Any other OpenAI-compatible tool:** base URL `http://localhost:8440/v1`, key
+`sk-miassistant` (set by `MIA_GATEWAY_KEY`), model `mia`.
+
+> **Privacy:** online models receive the code you send them, and free tiers may use it for
+> training. Do not send code you are not allowed to share. Local models keep your code on your PC.
+
+## Models on this PC (optional)
+
+Local models need no account and keep your code on your PC, but they need a lot of memory
+and are slow without a strong GPU. On a laptop, online models work much better.
+
+Turn them on with the switch in section 4 of the manager. Then you can pick the
+tab-autocomplete model, download models and delete them (one by one, or **Delete all**).
+Downloaded chat models appear in the model list in section 2. Suggested downloads:
+
+| Model | Size | Use |
+| --- | --- | --- |
+| `qwen2.5-coder:1.5b` | 1 GB | Tab autocomplete |
+| `qwen3:4b` | 2.5 GB | Small chat model |
+| `qwen3:8b` | 5 GB | Chat and agent |
+| `gemma4:12b` | 8 GB | Chat and agent with tool use; needs `MIA_LOCAL_MEMORY=12g` in `.env` |
+| `qwen3-coder:30b` | 19 GB | Needs 24 GB of memory |
+
+You can also download any other Ollama model by name. Turning the switch off unloads the
+models from memory immediately; Ollama then stays idle (about 300 MB). Local models are
+limited to 8 GB of memory and processor cores 0–3 (`MIA_LOCAL_MEMORY`, `MIA_LOCAL_CORES`, `MIA_LOCAL_THREADS` in `.env`)
+so your computer stays usable. With a graphics card, set `MIA_GPU` to `nvidia`, `amd` or `intel`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `./mia up` | Start, or apply changes made in `.env`, and open the manager |
+| `./mia down` | Stop (everything in `data` is kept) |
+| `./mia open` | Open the manager |
+| `./mia status` | Show what is running |
+| `./mia logs` | Follow the logs (`./mia logs hub`, `ide` or `ollama` for one service) |
+| `./mia update` | Rebuild with the newest extensions and security fixes |
+| `./mia clean` | Delete all downloaded local models (asks first) |
+| `./mia backup` | Save keys, choices and IDE settings to a `.tar.gz` in `./backups` |
+
+## Settings
+
+Keys, the model choice and local models are set in the manager, not in `.env`. `.env` is
+created on the first start from [.env.example](.env.example), where every setting is explained.
+
+| Setting | Meaning |
+| --- | --- |
+| `MIA_PROJECTS_DIR` | Folder with your code (default `./projects`) |
+| `GIT_USER_NAME`, `GIT_USER_EMAIL` | Name and email for commits |
+| `MIA_GPU` | `cpu` (default), `nvidia`, `amd` or `intel` for local models |
+| `MIA_LOCAL_MEMORY`, `MIA_LOCAL_CORES`, `MIA_LOCAL_THREADS` | Memory, processor cores and threads local models may use (`8g`, `0-3`, `4`) |
+| `OLLAMA_CONTEXT_LENGTH` | How much text a local model reads at once |
+| `MIA_CLOUD_OLLAMA`, `MIA_CLOUD_GEMINI` | Online provider options (see [.env.example](.env.example)) |
+| `MIA_HUB_PORT`, `MIA_PORT` | Ports of the manager (8440) and the IDE (8443) |
+| `MIA_IDE_AUTH`, `MIA_IDE_PASSWORD` | Password protection for the IDE |
+| `MIA_GATEWAY_KEY` | Key other tools use to reach the models (default `sk-miassistant`) |
+
+## What is kept
+
+Everything MiA keeps is in the `data` folder of this project. It belongs to you, survives
+restarts, `./mia update` and `./mia down`, and is not in git.
+
+| Folder | Contents |
+| --- | --- |
+| `data/hub` | API keys, model choice, local-model settings |
+| `data/ide-home` | Browser-IDE settings, Cline and Continue history, SSH keys |
+| `data/ollama` | Downloaded local models |
+
+- To start fresh, stop MiA (`./mia down`) and delete the folder you want to reset.
+- `./mia backup` saves `data/hub` and `data/ide-home` to `./backups`. The file contains your keys, so keep it private.
+- Your code is not in `data`: it stays in your own projects folder.
+
+## Memory use
+
+With models on this PC switched off, MiA uses about 200 MB of memory. Local models take
+memory only while in use: they are unloaded after 5 minutes without use, or at once when
+you switch them off in the manager. `./mia down` stops MiA completely. Restarting Windows
+or running `wsl --shutdown` frees all memory used by WSL; MiA starts again by itself when
+Docker starts.
+
+## How it works
+
+```
+ browser ──► hub    :8440   manager page + model gateway  ──►  Ollama Cloud, Gemini, OpenRouter
+         └─► ide    :8443   VS Code, Cline, Continue      ──►  hub (model "mia")
+             ollama         local models (optional)        ◄──  hub
+ your own VS Code (Cline, Continue)                        ──►  hub :8440
 ```
 
-Run **Ollama: Refresh Models** after the pull and select the model in VS Code Chat. [Qwen3](https://ollama.com/library/qwen3) · [Qwen3-Coder](https://ollama.com/library/qwen3-coder)
+| Path | Contents |
+| --- | --- |
+| `mia` | The start/stop script |
+| `compose.yaml` | The services |
+| `.env.example` | Template for `.env` |
+| `hub/` | Manager page and gateway, a small Python service. Online models are listed in [hub/catalog.py](hub/catalog.py) (`CLOUD_MODELS`). |
+| `ide/` | The VS Code image and the startup script that connects Cline and Continue to the hub |
+| `gpu/` | GPU settings for local models |
+| `data/` | Your keys, settings and local models (created on first start, not in git) |
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| The manager does not open | Run `./mia status`. All services should be "Up". See `./mia logs hub`. |
+| "No AI model is connected yet" | Connect a provider in the manager. |
+| A model stops answering | Free limit reached. Wait, or choose a model from another provider. |
+| Port 8440 or 8443 is in use | Set `MIA_HUB_PORT` or `MIA_PORT` in `.env` and run `./mia up`. |
+| Tab autocomplete does not work | Turn on models on this PC in the manager and download the autocomplete model. |
+| Your own VS Code cannot connect | MiA must be running. Check that http://localhost:8440 opens in your Windows browser. |

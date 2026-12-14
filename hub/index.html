@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // Theme before first paint: saved choice, or follow the system ("auto").
+  (function () {
+    const pick = localStorage.getItem("mia-theme") || "auto";
+    const dark = pick === "dark" || (pick === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  })();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiA</title>
+<style>
+  :root { --bg:#f7f8fa; --card:#fff; --text:#1d2430; --muted:#667085; --line:#e4e7ec;
+          --accent:#2f6fde; --on-accent:#fff; --ok:#1f8a4c; --bad:#c23b3b; --soft:#f0f3f7; --okbg:#e8f5ee; }
+  :root[data-theme=dark] { --bg:#14171c; --card:#1c2027; --text:#e6e9ee; --muted:#98a2b3; --line:#2c323c;
+          --accent:#5b8ff0; --on-accent:#0d1117; --ok:#4cc37f; --bad:#f07171; --soft:#242a33; --okbg:#1b2d23;
+          color-scheme: dark; }
+  :root { color-scheme: light; }
+  .theme { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .theme button { border: 0; background: var(--card); color: var(--muted); font: inherit; font-size: 13px;
+                  padding: 4px 10px; cursor: pointer; }
+  .theme button + button { border-left: 1px solid var(--line); }
+  .theme button.active { background: var(--soft); color: var(--text); font-weight: 600; }
+  .head-actions { display: flex; align-items: center; gap: 12px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 56px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  h1 { font-size: 22px; margin: 0; }
+  h1 small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+  h2 { font-size: 17px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+         background: var(--soft); font-size: 13px; font-weight: 700; flex: none; }
+  .num.done { background: var(--ok); color: var(--on-accent); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-top: 16px; }
+  .lead { color: var(--muted); margin: 0 0 14px; }
+  a { color: var(--accent); }
+  .btn { display: inline-block; border: 1px solid var(--line); background: var(--card); color: var(--text);
+         border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 14px; cursor: pointer;
+         text-decoration: none; white-space: nowrap; }
+  .btn:hover { border-color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.big { font-size: 16px; padding: 10px 20px; }
+  .banner { margin-top: 20px; padding: 12px 16px; border-radius: 10px; background: var(--soft); }
+  .banner.ok { background: var(--okbg); }
+  .box { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .box + .box { margin-top: 10px; }
+  .box.connected { border-color: var(--ok); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  .badge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: var(--soft); color: var(--muted); }
+  .badge.rec { color: var(--accent); } .badge.ok { color: var(--ok); background: var(--okbg); }
+  .muted { color: var(--muted); font-size: 14px; }
+  ol.steps { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+  ol.steps li { margin: 6px 0; }
+  input[type=password], input[type=text], select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px;
+         border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  input[type=password], input[type=text] { flex: 1; min-width: 180px; }
+  .msg { font-size: 14px; margin-top: 6px; overflow-wrap: anywhere; }
+  .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+  label.choice { display: flex; gap: 12px; align-items: flex-start; padding: 10px 4px; cursor: pointer; }
+  label.choice + label.choice { border-top: 1px solid var(--line); }
+  label.choice.off { cursor: default; opacity: .55; }
+  label.choice input { margin-top: 4px; }
+  ul.guide { margin: 0; padding-left: 20px; } ul.guide li { margin: 6px 0; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tabs .btn.active { background: var(--soft); border-color: var(--accent); font-weight: 600; }
+  .copy { display: inline-flex; align-items: center; gap: 6px; }
+  .switch { display: flex; align-items: center; gap: 12px; cursor: pointer; font-weight: 600; }
+  .switch input { width: 40px; height: 22px; appearance: none; background: var(--line); border-radius: 11px;
+                  position: relative; cursor: pointer; transition: background .15s; flex: none; margin: 0; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+                         border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch input:checked { background: var(--ok); }
+  .switch input:checked::after { left: 21px; }
+  .item { display: flex; gap: 10px; align-items: center; padding: 8px 0; }
+  .item + .item { border-top: 1px solid var(--line); }
+  progress { width: 100%; height: 6px; }
+  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  footer { margin-top: 24px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>MiA <small>AI coding workspace</small></h1>
+    <div class="head-actions">
+      <div class="theme" role="group" aria-label="Theme">
+        <button data-theme-pick="auto" title="Follow the system">Auto</button>
+        <button data-theme-pick="light">Light</button>
+        <button data-theme-pick="dark">Dark</button>
+      </div>
+      <a class="btn big" id="ide" href="#" target="_blank" rel="noopener">Open the IDE</a>
+    </div>
+  </header>
+  <div class="banner" id="banner">Loading…</div>
+
+  <section>
+    <h2><span class="num" id="n1">1</span>Connect a free AI model</h2>
+    <p class="lead">Pick one provider, create a free key there and paste it here. One is enough; you can add more later.</p>
+    <div id="providers"></div>
+  </section>
+
+  <section>
+    <h2><span class="num" id="n2">2</span>Choose the model</h2>
+    <p class="lead">Used by the browser IDE and by your own VS Code. Takes effect right away, also in open chats.</p>
+    <div id="models"></div>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>Start coding</h2>
+    <div class="tabs">
+      <button class="btn active" data-tab="web">In the browser IDE</button>
+      <button class="btn" data-tab="desktop">In your own VS Code</button>
+    </div>
+    <div id="tab-web">
+      <ul class="guide">
+        <li>Click <b>Open the IDE</b>. Your repositories are in the <code>projects</code> folder. Everything is already set up.</li>
+        <li><b>Cline</b> (robot icon on the left) does tasks for you: describe what you want, for example
+          <i>"add input validation to the signup form and a test"</i>. It shows every change and asks before running commands.</li>
+        <li><b>Continue</b> (Continue icon on the left) is a chat about your code. Select code and press <b>Ctrl+I</b> to have it changed.</li>
+        <li><b>Commit</b> in the Source Control view on the left, or ask Cline to <i>"commit the changes"</i>. <b>Git Graph</b> shows the history.</li>
+      </ul>
+    </div>
+    <div id="tab-desktop" hidden>
+      <p class="muted" style="margin-top:0">Your VS Code uses the same models through MiA, so keep MiA running (<code>./mia up</code>).
+        Install one or both extensions from the Extensions view (Ctrl+Shift+X).</p>
+      <h3>Cline: an agent that does tasks</h3>
+      <ol class="steps">
+        <li>Install <b>Cline</b> and open it from its icon on the left.</li>
+        <li>Open its settings (gear icon) and set <b>API Provider</b> to <b>LiteLLM</b>.</li>
+        <li>Fill in:<br>
+          Base URL <span class="copy"><code id="v-base"></code><button class="btn" data-copy="v-base">Copy</button></span><br>
+          API Key <span class="copy"><code id="v-key"></code><button class="btn" data-copy="v-key">Copy</button></span><br>
+          Model <span class="copy"><code>mia</code><button class="btn" data-copy-text="mia">Copy</button></span></li>
+      </ol>
+      <h3>Continue: chat, edit and autocomplete</h3>
+      <ol class="steps">
+        <li>Install <b>Continue</b>.</li>
+        <li><a class="btn" href="setup/continue.yaml" download>Download config.yaml</a> and save it as
+          <code>config.yaml</code> in the <code>.continue</code> folder of your home folder, replacing the one there:<br>
+          Windows: <code>%USERPROFILE%\.continue\config.yaml</code> · Linux, or VS Code connected to WSL: <code>~/.continue/config.yaml</code></li>
+        <li>Reload VS Code. Tab autocomplete works when models on this PC are on (section 4).</li>
+      </ol>
+    </div>
+    <p class="muted" style="margin:14px 0 0">Online models receive the code you send them, and free tiers may use it for training.
+      Do not use them for code you are not allowed to share.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span>Models on this PC <span class="badge">optional</span></h2>
+    <p class="lead">Private and free, and needed for tab autocomplete. But they are slow without a strong graphics card and
+      use a lot of memory: MiA limits them to <b id="limits"></b> so the computer stays usable.</p>
+    <label class="switch"><input type="checkbox" id="local-on"> <span id="local-label">Off</span></label>
+    <div id="local-body" hidden>
+      <div class="msg" id="local-msg"></div>
+      <h3>Tab autocomplete uses</h3>
+      <div class="row"><select id="autocomplete"></select><span class="muted" id="ac-note"></span></div>
+      <h3>Suggested downloads</h3>
+      <div id="suggested"></div>
+      <h3>Downloaded</h3>
+      <div id="installed"></div>
+      <h3>Download another model</h3>
+      <p class="muted" style="margin:0 0 8px">Find a model at <a href="https://ollama.com/search" target="_blank" rel="noopener">ollama.com/search</a>,
+        copy its name (for example <code>qwen3:14b</code>) and paste it here. Check the size first: it must fit in the memory limit above.</p>
+      <div class="row">
+        <input type="text" id="pull-name" placeholder="Model name, e.g. qwen3:14b">
+        <button class="btn" data-pull-input>Download</button>
+      </div>
+      <div id="pull-status"></div>
+    </div>
+  </section>
+
+  <footer>Keys, model choice, IDE settings and local models are kept in the <code>data</code> folder of MiA and survive restarts and updates.
+    Other settings (projects folder, git name, ports) are in <code>.env</code>; run <code>./mia up</code> after changing it.</footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+// --- theme: Auto follows the system setting, Light and Dark are fixed ---
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme(pick) {
+  localStorage.setItem("mia-theme", pick);
+  const dark = pick === "dark" || (pick === "auto" && systemDark.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.classList.toggle("active", b.dataset.themePick === pick));
+}
+systemDark.addEventListener("change", () => applyTheme(localStorage.getItem("mia-theme") || "auto"));
+document.querySelectorAll("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => applyTheme(b.dataset.themePick)));
+applyTheme(localStorage.getItem("mia-theme") || "auto");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const post = (path, body) => fetch(path, { method: "POST",
+  headers: { "Content-Type": "application/json", "X-Mia": "1" }, body: JSON.stringify(body) });
+const api = async (path, body) => (await post(path, body)).json();
+const gb = (n) => (n / 1e9).toFixed(1) + " GB";
+let pulling = false;
+
+async function refresh() {
+  const s = await (await fetch("api/status")).json();
+  const cur = s.models.find((m) => m.name === s.current);
+  const L = s.local;
+
+  $("ide").href = `${location.protocol}//${location.hostname}:${s.ide_port}/`;
+  $("ide").classList.toggle("primary", Boolean(cur));
+  $("n1").classList.toggle("done", s.providers.some((p) => p.connected) || L.enabled);
+  $("n2").classList.toggle("done", Boolean(cur));
+  $("banner").className = "banner" + (cur ? " ok" : "");
+  $("banner").innerHTML = cur
+    ? `<b>Ready.</b> The AI uses <b>${esc(cur.upstream)}</b> (${esc(cur.provider_label)}).`
+    : "<b>Start here:</b> connect a free AI model below. It takes about a minute.";
+  $("v-base").textContent = `http://localhost:${s.hub_port}`;
+  $("v-key").textContent = s.gateway_key;
+
+  $("providers").innerHTML = s.providers.map((p, i) => `
+    <div class="box ${p.connected ? "connected" : ""}">
+      <div class="row">
+        <b class="grow">${esc(p.label)} ${i === 0 ? '<span class="badge rec">Recommended</span>' : ""}
+          ${p.connected ? `<span class="badge ok">Connected ${esc(p.key_hint)}</span>` : ""}</b>
+        ${p.connected ? `<button class="btn" data-remove="${p.id}">Remove key</button>` : ""}
+      </div>
+      <div class="muted">${esc(p.about)}</div>
+      ${p.connected ? "" : `
+        <ol class="steps">
+          <li><a href="${esc(p.key_url)}" target="_blank" rel="noopener">Open ${esc(p.label)} ↗</a>. ${esc(p.steps)}</li>
+          <li>Paste the key and click Connect:
+            <div class="row" style="margin-top:6px">
+              <input type="password" id="key-${p.id}" placeholder="Paste the key here" autocomplete="off">
+              <button class="btn primary" data-connect="${p.id}">Connect</button>
+            </div></li>
+        </ol>`}
+      <div class="msg" id="msg-${p.id}"></div>
+    </div>`).join("");
+
+  $("models").innerHTML = `
+    <label class="choice"><input type="radio" name="model" value="" ${s.chosen ? "" : "checked"}>
+      <div class="grow"><b>Automatic</b><div class="muted">The first connected model in this list${!s.chosen && cur ? `, now ${esc(cur.upstream)}` : ""}.</div></div></label>` +
+    s.models.map((m) => `
+    <label class="choice ${m.enabled ? "" : "off"}">
+      <input type="radio" name="model" value="${esc(m.name)}" ${m.enabled ? "" : "disabled"} ${s.chosen === m.name ? "checked" : ""}>
+      <div class="grow">
+        <b>${esc(m.upstream)}</b> <span class="muted">· ${esc(m.provider_label)} · ${esc(m.about)}</span>
+        ${m.enabled ? "" : `<div class="muted">Connect ${esc(m.provider_label)} first.</div>`}
+        <div class="msg" id="test-${esc(m.name)}"></div>
+      </div>
+      ${m.enabled ? `<button class="btn" data-test="${esc(m.name)}">Test</button>` : ""}
+    </label>`).join("");
+
+  // Section 4: models on this PC
+  $("limits").textContent = `${L.memory} of memory and processor cores ${L.cores}`;
+  $("local-on").checked = L.enabled;
+  $("local-label").textContent = L.enabled ? "On" : "Off";
+  $("local-body").hidden = !L.enabled;
+  if (!L.enabled) return;
+  $("local-msg").className = "msg " + (L.running ? "muted" : "bad");
+  $("local-msg").textContent = L.running ? "" : "The local model service is not running. Run ./mia up.";
+  const names = new Set(L.installed.map((m) => m.name));
+  const loaded = new Set(L.loaded);
+  const chatTags = L.installed.map((m) => m.name);
+  $("autocomplete").innerHTML = [...new Set([L.autocomplete, ...chatTags])].map((n) =>
+    `<option ${n === L.autocomplete ? "selected" : ""}>${esc(n)}</option>`).join("");
+  $("ac-note").textContent = names.has(L.autocomplete) ? "" : "Not downloaded yet: download it below.";
+  $("suggested").innerHTML = L.suggested.map((m) => `
+    <div class="item"><div class="grow"><b>${esc(m.name)}</b> <span class="muted">· ${esc(m.size)} · ${esc(m.use)}</span></div>
+      ${names.has(m.name) ? '<span class="badge ok">Downloaded</span>' : `<button class="btn" data-pull="${esc(m.name)}">Download</button>`}</div>`).join("");
+  $("installed").innerHTML = L.installed.sort((a, b) => a.name.localeCompare(b.name)).map((m) => `
+    <div class="item"><b class="grow">${esc(m.name)}</b>
+      <span class="muted">${gb(m.size)}${loaded.has(m.name) ? " · in memory" : ""}</span>
+      <button class="btn" data-delete="${esc(m.name)}">Delete</button></div>`).join("") +
+    (L.installed.length ? `<div class="item"><span class="grow"></span><button class="btn" data-delete="*">Delete all</button></div>`
+                        : '<p class="muted">Nothing downloaded yet.</p>');
+}
+
+function copy(text, button) {
+  navigator.clipboard.writeText(text).then(() => { button.textContent = "Copied"; setTimeout(() => (button.textContent = "Copy"), 1500); });
+}
+
+document.addEventListener("click", async (e) => {
+  const el = e.target.closest("button");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.tab) {
+    document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("active", b === el));
+    $("tab-web").hidden = d.tab !== "web"; $("tab-desktop").hidden = d.tab !== "desktop";
+  } else if (d.copy) {
+    copy($(d.copy).textContent, el);
+  } else if (d.copyText) {
+    copy(d.copyText, el);
+  } else if (d.connect) {
+    const key = $("key-" + d.connect).value.trim(), msg = $("msg-" + d.connect);
+    if (!key) { msg.className = "msg bad"; msg.textContent = "Paste the key first."; return; }
+    el.disabled = true; msg.className = "msg muted"; msg.textContent = "Checking the key…";
+    const r = await api("api/key", { provider: d.connect, key });
+    if (r.ok) return refresh();
+    el.disabled = false; msg.className = "msg bad"; msg.textContent = r.error;
+  } else if (d.remove) {
+    if (confirm("Remove this key from MiA?")) { await api("api/key", { provider: d.remove, key: "" }); refresh(); }
+  } else if (d.test) {
+    e.preventDefault();
+    const out = $("test-" + d.test);
+    el.disabled = true; out.className = "msg muted"; out.textContent = "Asking the model…";
+    const r = await api("api/test", { model: d.test });
+    el.disabled = false;
+    out.className = "msg " + (r.ok ? "ok" : "bad");
+    out.textContent = r.ok ? `Works (${r.seconds}s): ${r.reply}` : r.error;
+  } else if (d.delete) {
+    const all = d.delete === "*";
+    if (confirm(all ? "Delete all downloaded models from this PC? They can be downloaded again later."
+                    : `Delete ${d.delete} from this PC?`)) {
+      el.disabled = true;
+      const r = await api("api/delete", { model: d.delete });
+      if (!r.ok) alert(r.error?.message || "Could not delete.");
+      refresh();
+    }
+  } else if (d.pull) {
+    pull(d.pull);
+  } else if ("pullInput" in d) {
+    const name = $("pull-name").value.trim();
+    if (name) pull(name).then(() => ($("pull-name").value = ""));
+  }
+});
+
+document.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (t.name === "model") await api("api/choose", { model: t.value || null });
+  else if (t.id === "local-on") await api("api/local", { on: t.checked });
+  else if (t.id === "autocomplete") await api("api/autocomplete", { model: t.value });
+  else return;  // typing a key or a model name must not redraw the page
+  refresh();
+});
+
+async function pull(name) {
+  if (pulling) { alert("Another download is running. Wait until it is done."); return; }
+  pulling = true;
+  const box = $("pull-status");
+  box.innerHTML = `<div class="msg muted" id="pull-text">Downloading ${esc(name)}…</div><progress id="pull-bar" max="100"></progress>`;
+  try {
+    const r = await post("api/pull", { model: name });
+    if (!r.ok) throw new Error((await r.json()).error.message);
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split("\n"); buf = lines.pop();
+      for (const line of lines.filter(Boolean)) {
+        const p = JSON.parse(line);
+        if (p.error) throw new Error(p.error);
+        if (p.total) $("pull-bar").value = Math.floor((p.completed || 0) * 100 / p.total);
+        $("pull-text").textContent = `${name}: ` + (p.total ? `${gb(p.completed || 0)} of ${gb(p.total)}` : p.status);
+      }
+    }
+    box.innerHTML = `<div class="msg ok">${esc(name)} is ready.</div>`;
+  } catch (err) {
+    box.innerHTML = `<div class="msg bad">${esc(err.message)}</div>`;
+  } finally {
+    pulling = false;
+    refresh();
+  }
+}
+
+refresh().catch(() => { $("banner").textContent = "The MiA hub is not reachable. Run ./mia up."; });
+</script>
+</body>
+</html>

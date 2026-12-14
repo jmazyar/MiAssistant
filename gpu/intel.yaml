@@ -1,3 +1,4 @@
+# Added by ./mia when MIA_GPU=intel: Vulkan backend with the Intel GPU (experimental under WSL).
 services:
   ollama:
     devices:

@@ -1,3 +1,5 @@
-/.vscode/*
-!/.vscode/extensions.json
-/workspace/
+/.env
+/backups/
+/data/
+/projects/
+__pycache__/

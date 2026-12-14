@@ -1,0 +1,61 @@
+#!/bin/sh
+# MiA. Run from WSL or Linux.
+#   ./mia up       start, or apply changes made in .env, and open the manager
+#   ./mia down     stop (everything in ./data is kept)
+#   ./mia open     open the manager
+#   ./mia status   what is running
+#   ./mia logs     follow the logs (add a name for one: hub, ide, ollama)
+#   ./mia update   rebuild with the newest extensions and security fixes
+#   ./mia backup   save keys, choices and IDE settings (data/hub, data/ide-home) to ./backups
+#   ./mia clean    delete all downloaded local models
+set -eu
+cd "$(dirname "$0")"
+
+[ -f .env ] || { cp .env.example .env; echo "Created .env from .env.example"; }
+# shellcheck disable=SC1091
+. ./.env
+# Create the data folders ourselves, so they belong to you and not to root.
+mkdir -p data/hub data/ide-home/projects data/ollama "${MIA_PROJECTS_DIR:-./projects}"
+MIA_UID=$(id -u) MIA_GID=$(id -g)
+export MIA_UID MIA_GID
+
+gpu=${MIA_GPU:-cpu}
+case "$gpu" in
+  cpu|nvidia|amd|intel) ;;
+  *) echo "MIA_GPU in .env must be cpu, nvidia, amd or intel" >&2; exit 2 ;;
+esac
+dc() {
+  if [ "$gpu" = cpu ]; then docker compose "$@"; else docker compose -f compose.yaml -f "gpu/$gpu.yaml" "$@"; fi
+}
+
+url="http://localhost:${MIA_HUB_PORT:-8440}"
+open_url() {
+  if command -v explorer.exe >/dev/null 2>&1; then explorer.exe "$url" || true   # WSL: Windows browser
+  elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url" >/dev/null 2>&1 &
+  else echo "Open $url in a browser"; fi
+}
+
+case "${1:-}" in
+  up)
+    dc up -d --build --remove-orphans
+    echo "MiA is running: $url"
+    open_url ;;
+  down)   dc down --remove-orphans ;;
+  open)   open_url ;;
+  status) dc ps ;;
+  logs)   shift; dc logs -f --tail 50 "$@" ;;
+  update) dc build --pull && dc up -d --remove-orphans ;;
+  backup)
+    mkdir -p backups
+    file="backups/mia-$(date +%Y%m%d-%H%M%S).tar.gz"
+    (umask 077; tar -czf "$file" --exclude=ide-home/.cache --exclude='*.sock' -C data hub ide-home)
+    echo "Saved $file (keys included: keep it private)." ;;
+  clean)
+    printf "Delete all downloaded local models? [y/N] "
+    read -r answer
+    case "$answer" in y|Y) ;; *) echo "Nothing deleted."; exit 0 ;; esac
+    rm -rf data/ollama/models
+    dc restart ollama >/dev/null
+    echo "Local models deleted." ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# //' ;;
+esac

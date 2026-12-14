@@ -1,3 +1,4 @@
+# Added by ./mia when MIA_GPU=nvidia: needs GPU support in Docker (NVIDIA Container Toolkit or Docker Desktop).
 services:
   ollama:
     gpus: all
