@@ -7,6 +7,8 @@ runs in Docker: nothing is installed on your computer.
 
 Works on Windows (WSL2) and Linux.
 
+![The MiA manager: connect a free AI model](docs/screenshots/manager-light.png)
+
 ## Contents
 
 - [Get started](#get-started)
@@ -55,6 +57,10 @@ IDE and your own VS Code.
 The manager has a light and a dark theme: use **Auto / Light / Dark** at the top. The browser
 IDE follows your Windows light or dark setting.
 
+| Light | Dark |
+| --- | --- |
+| ![Manager in the light theme](docs/screenshots/manager-light.png) | ![Manager in the dark theme](docs/screenshots/manager-dark.png) |
+
 ## Working in the browser IDE
 
 | To… | Use |
@@ -74,7 +80,10 @@ example `/home/you/Projects`) and run `./mia up`.
 ## Using your own VS Code
 
 MiA must be running (`./mia up`). Your VS Code then uses the model chosen in the
-manager, just like the browser IDE.
+manager, just like the browser IDE. The manager shows the same steps, with copy buttons, in
+section 3 under **In your own VS Code**:
+
+![Section 3 of the manager: In your own VS Code](docs/screenshots/own-vscode.png)
 
 **Cline:** install the **Cline** extension and open its settings (gear icon). Set:
 
@@ -107,7 +116,11 @@ and are slow without a strong GPU. On a laptop, online models work much better.
 
 Turn them on with the switch in section 4 of the manager. Then you can pick the
 tab-autocomplete model, download models and delete them (one by one, or **Delete all**).
-Downloaded chat models appear in the model list in section 2. Suggested downloads:
+Downloaded chat models appear in the model list in section 2.
+
+![Section 4 of the manager: Models on this PC](docs/screenshots/local-models.png)
+
+Suggested downloads:
 
 | Model | Size | Use |
 | --- | --- | --- |
