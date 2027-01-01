@@ -1,0 +1,7 @@
+/.env
+/backups/
+/data/
+/projects/
+__pycache__/
+/new-screenshots/
+/shots/

@@ -1,0 +1,98 @@
+name: Test
+
+# Every push to main and every pull request: checks the code, starts MiA with ./mia up and
+# tests it (tests/run.sh). Started by hand from the Actions tab, it can also take the two README
+# screenshots and commit them.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      screenshots:
+        description: Update the README screenshots
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Shell scripts
+        run: |
+          # Problems are also shown on the page of the run, readable without signing in.
+          if ! shellcheck -f gcc mia workspace/entrypoint.sh workspace/git-setup.sh tests/run.sh > shellcheck.txt; then
+            cat shellcheck.txt
+            sed -E 's/^([^:]+):([0-9]+):([0-9]+): ([a-z]+): (.*)$/::error file=\1,line=\2,col=\3::\5/' shellcheck.txt
+            exit 1
+          fi
+      - name: Python
+        run: pipx run pyflakes hub/*.py control/*.py tests/*.py
+      - name: JavaScript
+        run: for f in hub/app.js workspace/server.mjs workspace/workspace.js tests/screenshots.cjs; do node --check "$f" || exit 1; done
+      - name: Compose files
+        run: |
+          docker compose config -q
+          for f in gpu/*.yaml; do docker compose -f compose.yaml -f "$f" config -q; done
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Git name for the test (MiA takes it from git on the PC; no .env)
+        run: |
+          git config --global user.name "MiA Test"
+          git config --global user.email test@example.invalid
+      - name: Test
+        env:
+          SHOTS: ${{ inputs.screenshots && 'new-screenshots' || '' }}
+        run: tests/run.sh $SHOTS
+      - name: Keep the screenshots
+        if: inputs.screenshots
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: new-screenshots
+          retention-days: 14
+
+  # Commits the new README screenshots, if they changed, as the person who started the workflow,
+  # with their private GitHub address (id+name@users.noreply.github.com).
+  screenshots:
+    needs: test
+    if: inputs.screenshots && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: screenshots
+          path: pictures
+      - name: Commit the screenshots
+        env:
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+        run: |
+          git config user.name "$ACTOR"
+          git config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
+          git add pictures/manager.png pictures/workspace.png
+          if git diff --cached --quiet; then echo "Screenshots unchanged."; exit 0; fi
+          git commit -m "Update README screenshots"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiA Workspace</title>
+<script src="workspace.js" defer></script>
+<style>
+  :root { --bg:#f7f8fa; --card:#fff; --text:#1d2430; --muted:#667085; --line:#e4e7ec;
+          --accent:#2f6fde; --on-accent:#fff; --ok:#1f8a4c; --bad:#c23b3b; --soft:#f0f3f7; --warn:#b7791f;
+          color-scheme: light; }
+  :root[data-theme=dark] { --bg:#14171c; --card:#1c2027; --text:#e6e9ee; --muted:#98a2b3; --line:#2c323c;
+          --accent:#5b8ff0; --on-accent:#0d1117; --ok:#4cc37f; --bad:#f07171; --soft:#242a33; --warn:#e0b050;
+          color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column;
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  a { color: var(--accent); }
+  .mono, pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  [hidden] { display: none !important; }
+
+  /* header */
+  header { height: 48px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px;
+           background: var(--card); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; white-space: nowrap; }
+  header .spacer { flex: 1; }
+  header .status { color: var(--muted); font-size: 13px; }
+  .btn { display: inline-block; border: 1px solid var(--line); background: var(--card); color: var(--text);
+         border-radius: 8px; padding: 4px 11px; font: inherit; font-size: 13px; cursor: pointer;
+         text-decoration: none; white-space: nowrap; }
+  .btn:hover { border-color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .crumbs { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; margin: 8px 0; }
+  .crumbs button { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; padding: 2px 4px; }
+  .crumbs span { color: var(--muted); }
+  ul.folders { list-style: none; margin: 0; padding: 0; max-height: 50vh; min-height: 120px; overflow: auto;
+               border: 1px solid var(--line); border-radius: 8px; }
+  ul.folders li button { display: flex; gap: 8px; width: 100%; border: 0; background: none; color: var(--text);
+                         font: inherit; text-align: left; padding: 6px 10px; cursor: pointer; }
+  ul.folders li button:hover { background: var(--soft); }
+  ul.folders li + li { border-top: 1px solid var(--line); }
+  ul.folders .git { margin-left: auto; color: var(--muted); font-size: 12px; }
+  ul.folders .none { padding: 10px; color: var(--muted); }
+  .btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); font-weight: 600; }
+  .btn.small { padding: 1px 7px; font-size: 12px; }
+  .icon { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 14px;
+          padding: 0 5px; border-radius: 4px; line-height: 20px; }
+  .icon:hover { color: var(--text); background: var(--soft); }
+  select, input[type=text], textarea { font: inherit; font-size: 13px; padding: 5px 9px; border-radius: 8px;
+         border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  select { max-width: 220px; }
+  textarea { width: 100%; min-height: 60px; resize: vertical; }
+
+  /* layout */
+  .layout { flex: 1; display: flex; min-height: 0; }
+  aside { width: 320px; min-width: 200px; max-width: 70vw; flex: none; overflow: auto; background: var(--card);
+          border-right: 1px solid var(--line); }
+  .resizer { width: 5px; flex: none; cursor: col-resize; margin-left: -3px; z-index: 2; }
+  .resizer:hover, .resizer.dragging { background: var(--accent); opacity: .5; }
+  main { flex: 1; position: relative; min-width: 0; }
+  main iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
+  body.dragging iframe { pointer-events: none; }
+
+  /* side panel sections */
+  details.sec { border-bottom: 1px solid var(--line); }
+  details.sec > summary { display: flex; align-items: center; gap: 6px; padding: 6px 10px; cursor: pointer;
+          font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+          list-style: none; user-select: none; }
+  details.sec > summary::-webkit-details-marker { display: none; }
+  details.sec > summary::before { content: "▸"; width: 10px; }
+  details.sec[open] > summary::before { content: "▾"; }
+  details.sec > summary .grow { flex: 1; }
+  .sec-body { padding: 0 6px 10px; }
+  .empty { margin: 10px; padding: 14px; border: 1px dashed var(--line); border-radius: 10px; background: var(--soft);
+           color: var(--muted); }
+  .msg { font-size: 12.5px; margin: 4px 4px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+
+  /* file tree */
+  .tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+  .tree ul { padding-left: 14px; }
+  .node { display: flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 5px; cursor: pointer;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .node:hover { background: var(--soft); }
+  .node .tw { width: 12px; flex: none; color: var(--muted); font-size: 11px; }
+  .node.dir { font-weight: 500; }
+
+  /* source control */
+  .branch { padding: 4px 6px; font-size: 13px; }
+  .branch b { font-weight: 600; }
+  .scm-actions { display: flex; gap: 6px; margin: 6px 0 2px; }
+  .hint { font-size: 12px; color: var(--muted); margin: 2px 4px 6px; }
+  .group { margin-top: 8px; }
+  .group-head { display: flex; align-items: center; gap: 6px; padding: 2px 6px; font-size: 12px; font-weight: 700;
+                color: var(--muted); }
+  .group-head .grow { flex: 1; }
+  .row { display: flex; align-items: center; gap: 6px; padding: 1px 6px; border-radius: 5px; cursor: pointer; }
+  .row:hover { background: var(--soft); }
+  .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .row .name b { font-weight: 600; }
+  .row .name span { color: var(--muted); font-size: 12px; margin-left: 5px; }
+  .row .icon { visibility: hidden; }
+  .row:hover .icon, .row .icon:focus { visibility: visible; }
+  .code { width: 14px; text-align: center; font-weight: 700; font-size: 12px; flex: none; }
+  .code.M { color: var(--warn); } .code.A, .code.U { color: var(--ok); } .code.D, .code.x { color: var(--bad); }
+  .code.R, .code.C { color: var(--accent); }
+
+  /* history */
+  .log { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .commit { display: flex; gap: 6px; align-items: baseline; padding: 0 4px; white-space: nowrap; overflow: hidden; }
+  .commit .graph { color: var(--accent); white-space: pre; flex: none; }
+  .commit .hash { color: var(--muted); flex: none; }
+  .commit .ref { flex: none; }
+  /* In a narrow side panel the message keeps its place; author and date give way first */
+  .commit .subj { flex: 1 1 80px; min-width: 80px; overflow: hidden; text-overflow: ellipsis; }
+  .commit .who { color: var(--muted); flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .ref { font-size: 10.5px; padding: 0 5px; border-radius: 8px; background: var(--soft); color: var(--accent);
+         border: 1px solid var(--line); }
+
+  /* viewer over the chat */
+  .viewer { position: absolute; inset: 0; background: var(--card); display: flex; flex-direction: column; z-index: 3; }
+  .viewer-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+  .viewer-head .title { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .viewer-body { flex: 1; overflow: auto; padding: 10px 0; }
+  .viewer-body pre { margin: 0; padding: 0 14px; white-space: pre; tab-size: 4; }
+  .viewer-body .ln { display: inline-block; width: 4em; color: var(--muted); user-select: none; text-align: right;
+                     padding-right: 1em; }
+  .viewer-body .add { color: var(--ok); } .viewer-body .del { color: var(--bad); }
+  .viewer-body .hunk { color: var(--accent); } .viewer-body .meta { color: var(--muted); }
+  .viewer-body img { max-width: 100%; display: block; margin: 0 auto; background: repeating-conic-gradient(var(--soft) 0 25%, transparent 0 50%) 0 0/16px 16px; }
+  .viewer-body .note { padding: 20px; color: var(--muted); }
+
+  /* dialogs */
+  dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text);
+           padding: 18px 20px; width: min(480px, 92vw); }
+  dialog::backdrop { background: rgb(0 0 0 / .35); }
+  dialog h2 { font-size: 16px; margin: 0 0 10px; }
+  dialog label { display: block; margin: 8px 0 3px; font-size: 13px; }
+  dialog input[type=text] { width: 100%; }
+  dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  dialog pre { white-space: pre-wrap; word-break: break-all; background: var(--soft); padding: 8px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MiA Workspace</h1>
+  <label for="project" class="muted">Project</label>
+  <select id="project" title="Open project"></select>
+  <button class="btn" id="btn-browse" type="button" title="Open any folder in the projects folder">Open folder…</button>
+  <button class="btn" id="btn-new" type="button">New project</button>
+  <button class="btn" id="btn-clone" type="button">Clone repo</button>
+  <button class="btn" id="btn-remove" type="button" title="Remove the open project">Remove…</button>
+  <span class="status" id="status" role="status"></span>
+  <span class="spacer"></span>
+  <button class="btn" id="btn-git" type="button">Git &amp; SSH</button>
+  <a class="btn" id="hub-link" target="_blank" rel="noopener">Manager ↗</a>
+</header>
+
+<div class="layout">
+  <aside id="side">
+    <div class="empty" id="empty" hidden>Create a new project or clone a repository to start. The chat works in the open project.</div>
+
+    <details class="sec" id="sec-files" open>
+      <summary><span class="grow">Files</span>
+        <button class="icon" id="files-refresh" type="button" title="Refresh files" aria-label="Refresh files">⟳</button></summary>
+      <div class="sec-body"><ul class="tree" id="tree"></ul></div>
+    </details>
+
+    <details class="sec" id="sec-scm" open>
+      <summary><span class="grow">Source control</span></summary>
+      <div class="sec-body" id="scm">
+        <div class="muted" id="no-git" hidden>This folder has no git repository.</div>
+        <div id="scm-main">
+          <div class="branch" id="branch"></div>
+          <textarea id="commit-msg" placeholder="Message (Ctrl+Enter to commit)" aria-label="Commit message"></textarea>
+          <div class="scm-actions">
+            <button class="btn primary" id="btn-commit" type="button">Commit</button>
+            <button class="btn" id="btn-pull" type="button">Pull</button>
+            <button class="btn" id="btn-push" type="button">Push</button>
+          </div>
+          <div class="hint">With nothing staged, all changes are committed.</div>
+          <div class="msg" id="scm-msg" role="status"></div>
+          <div class="group">
+            <div class="group-head"><span class="grow" id="staged-title">Staged changes (0)</span>
+              <button class="btn small" id="unstage-all" type="button">Unstage all</button></div>
+            <div id="staged"></div>
+          </div>
+          <div class="group">
+            <div class="group-head"><span class="grow" id="changes-title">Changes (0)</span>
+              <button class="btn small" id="stage-all" type="button">Stage all</button></div>
+            <div id="changes"></div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec" id="sec-log" open>
+      <summary><span class="grow">History</span></summary>
+      <div class="sec-body log" id="log"></div>
+    </details>
+  </aside>
+  <div class="resizer" id="resizer" title="Drag to resize" role="separator" aria-orientation="vertical"></div>
+
+  <main>
+    <iframe id="chat" title="MiA chat" allow="clipboard-read; clipboard-write"></iframe>
+    <section class="viewer" id="viewer" hidden aria-label="File viewer">
+      <div class="viewer-head"><span class="title mono" id="viewer-title"></span>
+        <button class="btn" id="viewer-close" type="button">Close</button></div>
+      <div class="viewer-body" id="viewer-body"></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlg-new">
+  <form method="dialog" id="form-new">
+    <h2>New project</h2>
+    <label for="new-name">Name</label>
+    <input type="text" id="new-name" placeholder="my-app" required autocomplete="off">
+    <div class="msg bad" id="new-msg"></div>
+    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Create</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-clone">
+  <form method="dialog" id="form-clone">
+    <h2>Clone a repository</h2>
+    <label for="clone-url">Address (https:// or git@)</label>
+    <input type="text" id="clone-url" placeholder="https://github.com/user/repo.git" required autocomplete="off">
+    <label for="clone-name">Project name (optional)</label>
+    <input type="text" id="clone-name" placeholder="from the address" autocomplete="off">
+    <div class="msg bad" id="clone-msg"></div>
+    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Clone</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-browse">
+  <h2>Open a folder</h2>
+  <p class="muted">Folders in the projects folder. Click a folder to look inside, then open the one to work on.</p>
+  <div class="crumbs" id="browse-crumbs"></div>
+  <ul class="folders" id="browse-list"></ul>
+  <div class="msg bad" id="browse-msg"></div>
+  <div class="buttons"><button class="btn" id="browse-cancel" type="button">Cancel</button>
+    <button class="btn primary" id="browse-open" type="button">Open this folder</button></div>
+</dialog>
+
+<dialog id="dlg-remove">
+  <form method="dialog" id="form-remove">
+    <h2>Remove <span id="remove-name"></span>?</h2>
+    <p>This deletes the project's folder and everything in it from this PC.</p>
+    <p class="msg bad" id="remove-loss"></p>
+    <label for="remove-confirm">To remove it, type its name</label>
+    <input type="text" id="remove-confirm" required autocomplete="off">
+    <div class="msg bad" id="remove-msg"></div>
+    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn danger" value="ok">Remove</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-remote">
+  <form method="dialog" id="form-remote">
+    <h2>Add a remote</h2>
+    <p class="muted">This project has no remote yet. Paste the address of an empty repository on GitHub or GitLab.</p>
+    <label for="remote-url">Address (https:// or git@)</label>
+    <input type="text" id="remote-url" placeholder="git@github.com:user/repo.git" required autocomplete="off">
+    <div class="msg bad" id="remote-msg"></div>
+    <div class="buttons"><button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn primary" value="ok">Add and push</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-git">
+  <h2>Git &amp; SSH</h2>
+  <div>Name: <b id="git-name"></b></div>
+  <div>Email: <b id="git-email"></b></div>
+  <p class="muted">These are set in MiA's <code>.env</code> as <code>GIT_USER_NAME</code> and <code>GIT_USER_EMAIL</code>.</p>
+  <h2>SSH key</h2>
+  <div id="ssh-has" hidden>
+    <pre id="ssh-key"></pre>
+    <button class="btn" id="ssh-copy" type="button">Copy</button>
+    <p class="muted">Add it to GitHub or GitLab (Settings › SSH keys) to clone and push with git@ addresses.</p>
+  </div>
+  <div id="ssh-none" hidden>
+    <p class="muted">There is no SSH key yet.</p>
+    <button class="btn primary" id="ssh-create" type="button">Create SSH key</button>
+  </div>
+  <div class="msg" id="git-msg"></div>
+  <div class="buttons"><button class="btn" id="git-close" type="button">Close</button></div>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,122 @@
+name: miassistant
+
+# hub        http://localhost:8440  manager page + model gateway (keeps your API keys)
+# workspace  http://localhost:8444  Workspace: projects, files and git, with the chat (OpenCode, :8445) inside
+# control    starts and stops ollama when models on this PC are switched on or off in the manager
+# ollama     models on this PC: runs only while they are on
+#
+# No passwords: every port is open on this PC only (127.0.0.1), and the hub and the Workspace
+# refuse requests from other websites. The AI in the chat runs commands in the workspace
+# container, which has no keys: it reaches the models only through the hub.
+#
+# Everything MiA keeps is in ./data in this folder (not in git), owned by you:
+#   data/hub        API keys, model choice, local-model settings
+#   data/workspace  chat sessions and settings, SSH keys
+#   data/projects   your projects and cloned repositories (or the folder chosen in the manager)
+#   data/ollama     downloaded local models
+# ./mia creates these folders and sets MIA_UID and MIA_GID (your user and group), MIA_DIR (this
+# folder), MIA_DOCKER_SOCKET and MIA_DOCKER_GID (Docker, for control) and COMPOSE_FILE.
+
+x-settings: &settings
+  MIA_GATEWAY_KEY: ${MIA_GATEWAY_KEY:-sk-miassistant}
+  MIA_HUB_PORT: ${MIA_HUB_PORT:-8440}
+  MIA_WORKSPACE_PORT: ${MIA_WORKSPACE_PORT:-8444}
+  MIA_CHAT_PORT: ${MIA_CHAT_PORT:-8445}
+  MIA_CLOUD_OLLAMA: ${MIA_CLOUD_OLLAMA:-kimi-k2.7-code}
+  MIA_CLOUD_GEMINI: ${MIA_CLOUD_GEMINI:-gemini-flash-latest}
+  MIA_LOCAL_MEMORY: ${MIA_LOCAL_MEMORY:-8g}
+  MIA_LOCAL_CORES: ${MIA_LOCAL_CORES:-0-3}
+  OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}
+
+services:
+  hub:
+    build: ./hub
+    image: miassistant-hub
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    user: ${MIA_UID:-1000}:${MIA_GID:-1000}
+    ports:
+      - 127.0.0.1:${MIA_HUB_PORT:-8440}:8080
+    environment: *settings
+    volumes:
+      - ./data/hub:/data
+    networks: [default, control]
+
+  # The only part of MiA that can use Docker, so it is kept small: it answers only the hub (on the
+  # network "control", which nothing else shares), and only starts or removes the ollama service
+  # and restarts the workspace with the projects folder chosen in the manager (see control/).
+  # MiA's folder is mounted read-only at the same path as on this PC, for Docker Compose.
+  control:
+    build: ./control
+    image: miassistant-control
+    restart: unless-stopped
+    user: ${MIA_UID:-1000}:${MIA_GID:-1000}
+    group_add: ["${MIA_DOCKER_GID:-0}"]
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    working_dir: ${MIA_DIR:-/mia}
+    environment:
+      HOME: /tmp
+      MIA_DIR: ${MIA_DIR:-/mia}
+      MIA_HOME: ${MIA_HOME:-}
+      MIA_UID: ${MIA_UID:-1000}
+      MIA_GID: ${MIA_GID:-1000}
+      COMPOSE_PROJECT_NAME: miassistant
+      COMPOSE_FILE: ${COMPOSE_FILE:-compose.yaml}
+    tmpfs: [/tmp]
+    volumes:
+      - ${MIA_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+      - ${MIA_DIR:-.}:${MIA_DIR:-/mia}:ro
+    networks: [control]
+
+  workspace:
+    build: ./workspace
+    image: miassistant-workspace
+    restart: unless-stopped
+    user: ${MIA_UID:-1000}:${MIA_GID:-1000}
+    init: true  # the server starts OpenCode: let a small init collect finished commands
+    security_opt: [no-new-privileges:true]  # commands the AI runs can never gain more rights
+    ports:
+      - 127.0.0.1:${MIA_WORKSPACE_PORT:-8444}:8080
+      - 127.0.0.1:${MIA_CHAT_PORT:-8445}:8081
+    environment:
+      <<: *settings
+      HOME: /home/mia
+      GIT_USER_NAME: ${GIT_USER_NAME:-}
+      GIT_USER_EMAIL: ${GIT_USER_EMAIL:-}
+    volumes:
+      - ${MIA_PROJECTS_DIR:-./data/projects}:/projects
+      - ./data/workspace:/home/mia
+    depends_on:
+      hub:
+        condition: service_healthy
+
+  ollama:
+    image: ollama/ollama:0.40.22
+    profiles: [local]  # started by control (or ./mia up) while models on this PC are on in the manager
+    restart: unless-stopped
+    user: ${MIA_UID:-1000}:${MIA_GID:-1000}
+    # Hard limits so local models cannot freeze the PC or crash WSL: past the
+    # memory limit only Ollama is stopped, and it may only use the listed cores,
+    # so the others always stay free. (Fixed cores, not a CPU share: with a share,
+    # Ollama starts a thread per core and keeps getting paused.)
+    cpuset: ${MIA_LOCAL_CORES:-0-3}
+    mem_limit: ${MIA_LOCAL_MEMORY:-8g}
+    memswap_limit: ${MIA_LOCAL_MEMORY:-8g}
+    environment:
+      HOME: /ollama
+      OLLAMA_MODELS: /ollama/models
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: 5m
+      # One worker thread per allowed core (Ollama would start one per CPU core)
+      LLAMA_ARG_THREADS: ${MIA_LOCAL_THREADS:-4}
+      LLAMA_ARG_THREADS_BATCH: ${MIA_LOCAL_THREADS:-4}
+    volumes:
+      - ./data/ollama:/ollama
+
+networks:
+  control:
+    internal: true  # no internet and no other containers: only the hub and control

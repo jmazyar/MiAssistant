@@ -1,0 +1,141 @@
+#!/bin/sh
+# MiA. Run from WSL or Linux.
+#   ./mia up       start, or apply changes to .env (optional), and open the manager
+#   ./mia down     stop (everything in ./data is kept)
+#   ./mia open     open the manager
+#   ./mia status   what is running
+#   ./mia logs     follow the logs (add a name for one: hub, workspace, control, ollama)
+#   ./mia update   rebuild with the newest base images, OpenCode settings and security fixes
+#   ./mia backup   save keys, choices, chat settings and SSH keys (data/hub, data/workspace) to ./backups
+#   ./mia clean    delete all downloaded local models
+#   ./mia remove   take MiA off this PC: containers and images; asks about models, settings, projects
+set -eu
+cd "$(dirname "$0")"
+
+# .env is optional: every setting has a default, and .env.example shows them all.
+# setting NAME DEFAULT: from the environment, else from .env, else DEFAULT. .env is read, not
+# run, so values with spaces and Windows line endings work; Docker Compose reads it the same way.
+setting() {
+  eval "value=\${$1:-}"
+  [ -n "$value" ] || [ ! -f .env ] || value=$(sed -n "s/^$1=//p" .env | tail -n 1 | tr -d '\r' | sed "s/[[:space:]]#.*//; s/^[\"']//; s/[\"']\$//")
+  printf '%s' "${value:-$2}"
+}
+# The projects folder: chosen in the manager, else MIA_PROJECTS_DIR, else data/projects
+projects=$(sed -n 's/^ *"projects_dir": *"\(.*\)",*$/\1/p' data/hub/settings.json 2>/dev/null | head -n 1)
+[ -n "$projects" ] || projects=$(setting MIA_PROJECTS_DIR ./data/projects)
+MIA_PROJECTS_DIR=$projects
+export MIA_PROJECTS_DIR
+
+# Before starting: create the data folders ourselves, so they belong to you and not to root, and
+# move over what older MiA versions kept elsewhere (chat in data/chat, SSH keys in data/ide-home).
+prepare() {
+  if [ -d data/chat ] && [ ! -e data/workspace ] && mv data/chat data/workspace; then
+    rmdir data/workspace/projects 2>/dev/null || :
+    echo "Moved data/chat to data/workspace"
+  fi
+  if [ -d data/ide-home/.ssh ] && ! ls data/workspace/.ssh/id_* >/dev/null 2>&1 && mkdir -p data/workspace/.ssh; then
+    cp -p data/ide-home/.ssh/id_* data/ide-home/.ssh/known_hosts data/workspace/.ssh/ 2>/dev/null || :
+  fi
+  [ ! -d data/ide-home ] || echo "Note: data/ide-home (the removed browser IDE) is no longer used; delete it when you like."
+  mkdir -p data/hub data/workspace/.ssh data/ollama "$projects"
+  chmod 700 data/workspace/.ssh
+  if [ "$projects" != ./projects ] && [ -n "$(ls -A projects 2>/dev/null)" ]; then
+    echo "Note: your projects are now kept in $projects; ./projects is no longer used. To move them: mv projects/* $projects/"
+  fi
+}
+MIA_UID=$(id -u) MIA_GID=$(id -g) MIA_DIR=$(pwd) MIA_HOME=$HOME
+# control starts Ollama when it is switched on in the manager: it needs Docker's socket and group.
+MIA_DOCKER_SOCKET=/var/run/docker.sock
+case "${DOCKER_HOST:-}" in unix://*) MIA_DOCKER_SOCKET=${DOCKER_HOST#unix://} ;; esac
+MIA_DOCKER_GID=$(stat -L -c %g "$MIA_DOCKER_SOCKET" 2>/dev/null || echo 0)
+export MIA_UID MIA_GID MIA_DIR MIA_HOME MIA_DOCKER_SOCKET MIA_DOCKER_GID
+
+gpu=$(setting MIA_GPU cpu)
+case "$gpu" in
+  cpu|nvidia|amd|intel) ;;
+  *) echo "MIA_GPU in .env must be cpu, nvidia, amd or intel" >&2; exit 2 ;;
+esac
+# Name and email for commits in the Workspace: from .env, else the ones git on this PC uses.
+GIT_USER_NAME=$(setting GIT_USER_NAME "$(git config --global user.name 2>/dev/null || :)")
+GIT_USER_EMAIL=$(setting GIT_USER_EMAIL "$(git config --global user.email 2>/dev/null || :)")
+export GIT_USER_NAME GIT_USER_EMAIL
+# Ollama (several GB) is downloaded and started only while models on this PC are on in the manager.
+if grep -q '"local": *true' data/hub/settings.json 2>/dev/null; then
+  localmodels=on; COMPOSE_PROFILES=local
+else
+  localmodels=off; COMPOSE_PROFILES=
+fi
+COMPOSE_FILE=compose.yaml
+[ "$gpu" = cpu ] || COMPOSE_FILE="$COMPOSE_FILE:gpu/$gpu.yaml"
+export COMPOSE_PROFILES COMPOSE_FILE
+dc() { docker compose "$@"; }
+
+url="http://localhost:$(setting MIA_HUB_PORT 8440)"
+open_url() {
+  if command -v explorer.exe >/dev/null 2>&1; then explorer.exe "$url" || true   # WSL: Windows browser
+  elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$url" >/dev/null 2>&1 &
+  else echo "Open $url in a browser"; fi
+}
+
+# ask QUESTION: yes or no, no unless answered y or yes
+ask() {
+  printf '%s [y/N] ' "$1"
+  read -r answer || answer=
+  case "$answer" in y|Y|yes|Yes) return 0 ;; *) return 1 ;; esac
+}
+
+# Remove the Ollama container after models on this PC were turned off (its models are kept).
+stop_ollama() {
+  docker ps -aq --filter label=com.docker.compose.project=miassistant --filter label=com.docker.compose.service=ollama \
+    | xargs -r docker rm -f >/dev/null
+}
+
+case "${1:-}" in
+  up)
+    prepare
+    dc up -d --build --remove-orphans
+    [ "$localmodels" = on ] || stop_ollama
+    echo "MiA is running: $url"
+    open_url ;;
+  down)   COMPOSE_PROFILES=local dc down --remove-orphans ;;
+  open)   open_url ;;
+  status) dc ps ;;
+  logs)   shift; dc logs -f --tail 50 "$@" ;;
+  update) prepare; dc build --pull --no-cache hub workspace control && dc up -d --remove-orphans ;;
+  backup)
+    mkdir -p backups
+    file="backups/mia-$(date +%Y%m%d-%H%M%S).tar.gz"
+    (umask 077; tar -czf "$file" --exclude=workspace/.cache --exclude=workspace/.npm --exclude='*.sock' -C data hub workspace)
+    echo "Saved $file (keys included: keep it private)." ;;
+  clean)
+    ask "Delete all downloaded local models?" || { echo "Nothing deleted."; exit 0; }
+    rm -rf data/ollama/models
+    [ "$localmodels" = off ] || dc restart ollama >/dev/null
+    echo "Local models deleted." ;;
+  remove)
+    echo "This stops MiA and removes its containers, networks and images (also Ollama's)."
+    ask "Go on?" || { echo "Nothing removed."; exit 0; }
+    COMPOSE_PROFILES=local dc down --remove-orphans --rmi all
+    echo "Containers and images removed."
+    if [ -d data/ollama/models ] && ask "Delete the downloaded local models (data/ollama, $(du -sh data/ollama | cut -f1))?"; then
+      rm -rf data/ollama && echo "Local models deleted."
+    fi
+    if ask "Delete your keys, model choice, chat sessions and SSH keys (data/hub, data/workspace)?"; then
+      rm -rf data/hub data/workspace && echo "Settings deleted."
+    fi
+    case "$projects" in
+      ./data/*|data/*)
+        if [ -n "$(ls -A "$projects" 2>/dev/null)" ]; then
+          echo "Your projects in $projects: $(find "$projects" -mindepth 1 -maxdepth 1 -printf '%f ')"
+          echo "Work you have not pushed is lost when they are deleted."
+          printf "To delete them, type delete (anything else keeps them): "
+          read -r answer || answer=
+          if [ "$answer" = delete ]; then rm -rf "$projects" && echo "Projects deleted."; else echo "Projects kept."; fi
+        fi ;;
+      *) echo "Your projects in $projects are yours and stay." ;;
+    esac
+    rmdir data/ollama data/projects data 2>/dev/null || :
+    echo "Done. What is left is this folder (with anything you kept in data); delete it if you like."
+    echo "Docker's build cache is shared with other projects: 'docker builder prune' clears it." ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# //' ;;
+esac

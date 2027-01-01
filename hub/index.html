@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>
+  // Theme before first paint: saved choice, or follow the system ("auto").
+  (function () {
+    const pick = localStorage.getItem("mia-theme") || "auto";
+    const dark = pick === "dark" || (pick === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  })();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiA</title>
+<style>
+  :root { --bg:#f7f8fa; --card:#fff; --text:#1d2430; --muted:#667085; --line:#e4e7ec;
+          --accent:#2f6fde; --on-accent:#fff; --ok:#1f8a4c; --bad:#c23b3b; --soft:#f0f3f7; --okbg:#e8f5ee; }
+  :root[data-theme=dark] { --bg:#14171c; --card:#1c2027; --text:#e6e9ee; --muted:#98a2b3; --line:#2c323c;
+          --accent:#5b8ff0; --on-accent:#0d1117; --ok:#4cc37f; --bad:#f07171; --soft:#242a33; --okbg:#1b2d23;
+          color-scheme: dark; }
+  :root { color-scheme: light; }
+  .theme { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .theme button { border: 0; background: var(--card); color: var(--muted); font: inherit; font-size: 13px;
+                  padding: 4px 10px; cursor: pointer; }
+  .theme button + button { border-left: 1px solid var(--line); }
+  .theme button.active { background: var(--soft); color: var(--text); font-weight: 600; }
+  .head-actions { display: flex; align-items: center; gap: 12px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 56px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  h1 { font-size: 22px; margin: 0; }
+  h1 small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+  h2 { font-size: 17px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+  h3 { font-size: 15px; margin: 16px 0 6px; }
+  .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+         background: var(--soft); font-size: 13px; font-weight: 700; flex: none; }
+  .num.done { background: var(--ok); color: var(--on-accent); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-top: 16px; }
+  .lead { color: var(--muted); margin: 0 0 14px; }
+  a { color: var(--accent); }
+  .btn { display: inline-block; border: 1px solid var(--line); background: var(--card); color: var(--text);
+         border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 14px; cursor: pointer;
+         text-decoration: none; white-space: nowrap; }
+  .btn:hover { border-color: var(--accent); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.big { font-size: 16px; padding: 10px 20px; }
+  .banner { margin-top: 20px; padding: 12px 16px; border-radius: 10px; background: var(--soft); }
+  .banner.ok { background: var(--okbg); }
+  .box { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .box + .box { margin-top: 10px; }
+  .box.connected { border-color: var(--ok); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  .badge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; background: var(--soft); color: var(--muted); }
+  .badge.rec { color: var(--accent); } .badge.ok { color: var(--ok); background: var(--okbg); }
+  .muted { color: var(--muted); font-size: 14px; }
+  ol.steps { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+  ol.steps li { margin: 6px 0; }
+  input[type=password], input[type=text], select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px;
+         border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  input[type=password], input[type=text] { flex: 1; min-width: 180px; }
+  .msg { font-size: 14px; margin-top: 6px; overflow-wrap: anywhere; }
+  .msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+  label.choice { display: flex; gap: 12px; align-items: flex-start; padding: 10px 4px; cursor: pointer; }
+  label.choice + label.choice { border-top: 1px solid var(--line); }
+  label.choice.off { cursor: default; opacity: .55; }
+  label.choice input { margin-top: 4px; }
+  details.more { border-top: 1px solid var(--line); padding: 10px 4px 0; }
+  details.more summary { cursor: pointer; color: var(--muted); padding-bottom: 6px; }
+  details.more label.choice { padding-left: 16px; }
+  ul.guide { margin: 0; padding-left: 20px; } ul.guide li { margin: 6px 0; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tabs .btn.active { background: var(--soft); border-color: var(--accent); font-weight: 600; }
+  .copy { display: inline-flex; align-items: center; gap: 6px; }
+  .switch { display: flex; align-items: center; gap: 12px; cursor: pointer; font-weight: 600; }
+  .switch input { width: 40px; height: 22px; appearance: none; background: var(--line); border-radius: 11px;
+                  position: relative; cursor: pointer; transition: background .15s; flex: none; margin: 0; }
+  .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+                         border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch input:checked { background: var(--ok); }
+  .switch input:checked::after { left: 21px; }
+  .item { display: flex; gap: 10px; align-items: center; padding: 8px 0; }
+  .item + .item { border-top: 1px solid var(--line); }
+  progress { width: 100%; height: 6px; }
+  code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  footer { margin-top: 24px; color: var(--muted); font-size: 13px; }
+  .sizes { margin: 4px 0 8px 16px; }
+  .sizes .item { padding: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>MiA <small>AI coding workspace</small></h1>
+    <div class="head-actions">
+      <div class="theme" role="group" aria-label="Theme">
+        <button data-theme-pick="auto" title="Follow the system">Auto</button>
+        <button data-theme-pick="light">Light</button>
+        <button data-theme-pick="dark">Dark</button>
+      </div>
+      <a class="btn big" id="workspace" href="#" target="_blank" rel="noopener">Open the Workspace</a>
+    </div>
+  </header>
+  <div class="banner" id="banner">Loading…</div>
+
+  <section>
+    <h2><span class="num" id="n1">1</span>Connect a free AI model</h2>
+    <p class="lead">Pick one provider, create a free key there and paste it here. One is enough; you can add more later.</p>
+    <div id="providers"></div>
+  </section>
+
+  <section>
+    <h2><span class="num" id="n2">2</span>Choose the model</h2>
+    <p class="lead">Used by the chat in the Workspace and your own VS Code. Takes effect right away, also in open chats.</p>
+    <div id="models"></div>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>Start coding</h2>
+    <div class="tabs">
+      <button class="btn active" data-tab="workspace">Workspace</button>
+      <button class="btn" data-tab="desktop">In your own VS Code</button>
+    </div>
+    <div id="tab-workspace">
+      <ul class="guide">
+        <li><b>Create a new project</b>, <b>clone a repository</b>, or <b>open a folder</b> (at any depth in the projects folder) in the Workspace.</li>
+        <li>Describe what you want in the <b>chat</b>, for example <i>"make a small todo web app with tests and run the tests"</i>.
+          It creates folders and files, runs commands and fixes errors. It uses the model chosen in section 2.</li>
+        <li>Watch the files and the changes in the <b>side panel</b> while it works.</li>
+        <li>Then review the changes yourself in <b>Source control</b>, commit and push.</li>
+      </ul>
+      <div class="row" style="margin-top:10px"><a class="btn primary" id="workspace-open" href="#" target="_blank" rel="noopener">Open the Workspace</a>
+        <span class="msg" id="workspace-msg"></span></div>
+      <h3>Projects folder</h3>
+      <div class="row"><span class="grow">The Workspace shows the projects in <code id="pf-dir">data/projects</code>.</span>
+        <button class="btn" data-pf-change>Change</button></div>
+      <div id="pf-form" hidden>
+        <p class="muted" style="margin:8px 0">Use a folder that already holds your repositories, for example <code>/home/you/Projects</code>
+          (a folder in WSL or Linux; Windows folders such as <code>/mnt/c/Users/you/Projects</code> work too, but slowly).
+          Each folder in it is a project. The AI in the chat can read and change everything in it, so do not pick a folder with secrets.
+          The Workspace restarts to use it.</p>
+        <div class="row">
+          <input type="text" id="pf-input" placeholder="/home/you/Projects" autocomplete="off">
+          <button class="btn primary" data-pf-save>Use this folder</button>
+          <button class="btn" data-pf-default>Back to data/projects</button>
+        </div>
+      </div>
+      <div class="msg" id="pf-msg"></div>
+    </div>
+    <div id="tab-desktop" hidden>
+      <p class="muted" style="margin-top:0">Your VS Code uses the same models through MiA, so keep MiA running (<code>./mia up</code>).
+        Install one or both extensions from the Extensions view (Ctrl+Shift+X).</p>
+      <h3>Cline: an agent that does tasks</h3>
+      <ol class="steps">
+        <li>Install <b>Cline</b> and open it from its icon on the left.</li>
+        <li>Open its settings (gear icon) and set <b>API Provider</b> to <b>LiteLLM</b>.</li>
+        <li>Fill in:<br>
+          Base URL <span class="copy"><code id="v-base"></code><button class="btn" data-copy="v-base">Copy</button></span><br>
+          API Key <span class="copy"><code id="v-key"></code><button class="btn" data-copy="v-key">Copy</button></span><br>
+          Model <span class="copy"><code>mia</code><button class="btn" data-copy-text="mia">Copy</button></span></li>
+      </ol>
+      <h3>Continue: chat, edit and autocomplete</h3>
+      <ol class="steps">
+        <li>Install <b>Continue</b>.</li>
+        <li><a class="btn" href="setup/continue.yaml" download>Download config.yaml</a> and save it as
+          <code>config.yaml</code> in the <code>.continue</code> folder of your home folder, replacing the one there:<br>
+          Windows: <code>%USERPROFILE%\.continue\config.yaml</code> · Linux, or VS Code connected to WSL: <code>~/.continue/config.yaml</code></li>
+        <li>Reload VS Code. Tab autocomplete works when models on this PC are on (section 4).</li>
+      </ol>
+    </div>
+    <p class="muted" style="margin:14px 0 0">Online models receive the code you send them, and free tiers may use it for training.
+      Do not use them for code you are not allowed to share.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span>Models on this PC <span class="badge">optional</span></h2>
+    <p class="lead">Private, free and they work without internet, and they are needed for tab autocomplete. But they are slow
+      without a strong graphics card and use a lot of memory: MiA limits them to <b id="limits"></b> so the computer stays usable.
+      Switched on, MiA starts them for you; the first time it downloads the model service (several GB).</p>
+    <label class="switch"><input type="checkbox" id="local-on"> <span id="local-label">Off</span></label>
+    <div class="msg" id="local-msg"></div>
+    <div id="local-body" hidden>
+      <h3>Tab autocomplete uses</h3>
+      <div class="row"><select id="autocomplete"></select><span class="muted" id="ac-note"></span></div>
+      <h3>Suggested downloads</h3>
+      <div id="suggested"></div>
+      <h3>Downloaded</h3>
+      <div id="installed"></div>
+      <h3>Popular on Hugging Face</h3>
+      <p class="muted" style="margin:0 0 4px">Free open models, in the size that balances quality and memory (Q4_K_M).</p>
+      <div id="suggested-hf"></div>
+      <h3>Find a model on Hugging Face</h3>
+      <p class="muted" style="margin:0 0 8px">Any model there in the GGUF format, for example <i>qwen coder</i> or <i>gemma</i>.
+        Pick a size that fits in the memory limit above, with some room to spare; <b>Q4_K_M</b> is a good balance of size and quality.
+        For the chat it must be able to use tools: look for <i>instruct</i>, <i>coder</i> or <i>chat</i> in the name.</p>
+      <form class="row" id="hf-form">
+        <input type="text" id="hf-query" placeholder="Search, e.g. qwen coder">
+        <button class="btn">Search</button>
+      </form>
+      <div id="hf-results"></div>
+      <h3>Download another model</h3>
+      <p class="muted" style="margin:0 0 8px">Or paste a name from <a href="https://ollama.com/search" target="_blank" rel="noopener">ollama.com/search</a>
+        (for example <code>qwen3:14b</code>) or from Hugging Face (<code>hf.co/user/model:Q4_K_M</code>).</p>
+      <div class="row">
+        <input type="text" id="pull-name" placeholder="Model name, e.g. qwen3:14b">
+        <button class="btn" data-pull-input>Download</button>
+      </div>
+      <div id="pull-status"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">5</span>Clean up</h2>
+    <p class="lead">What MiA takes on this PC, and how to free it. Your projects, keys and settings are not touched here.</p>
+    <div id="disk"><p class="muted">Loading…</p></div>
+    <div class="item"><div class="grow"><b>Stop MiA</b><div class="muted">Frees all the memory MiA uses. Start it again with
+      <code>./mia up</code>, or it starts by itself with Docker after a restart of the PC.</div></div>
+      <button class="btn" data-stop>Stop MiA</button></div>
+    <div class="item"><div class="grow"><b>Remove MiA from this PC</b><div class="muted">Removes its containers and images, and
+      asks whether to delete the local models, your settings and your projects. Run it in the terminal, in MiA's folder:</div></div>
+      <span class="copy"><code>./mia remove</code><button class="btn" data-copy-text="./mia remove">Copy</button></span></div>
+    <div class="msg" id="clean-msg"></div>
+  </section>
+
+  <footer>Keys, model choice, chat settings and local models are kept in the <code>data</code> folder of MiA and survive restarts and updates.
+    Other settings (projects folder, git name, ports) are in <code>.env</code>; run <code>./mia up</code> after changing it.</footer>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
